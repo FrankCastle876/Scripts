@@ -1,0 +1,169 @@
+import os
+import paramiko
+import requests
+
+#Configuration 
+ZSH_USER_PATH = "/home/kali/.zshrc"
+ZSH_ROOT_PATH = "/root/.zshrc"
+BASH_USER_PATH = "/home/simspace/.bashrc"
+BASH_ROOT_PATH = "/root/.bashrc"
+SQUID_PATH = "/etc/squid/squid.conf"
+SYSCTL_PATH = "/etc/sysctl.conf"
+GRUB_PATH = "/etc/default/grub"
+INTERFACES_PATH = "/etc/network/interfaces"
+USERNAME = "simspace"
+PASSWORD = "simspace1"
+KALI_UPDATE_URL = "http://http.kali.org/kali/pool/main/k/kali-archive-keyring/kali-archive-keyring_2025.1_all.deb"
+
+# ANSI colors
+RED = "\033[1;31m"
+CYAN = "\033[1;36m"
+CRIMSON = "\033[38;2;220;20;60m"
+WHITE = "\033[1;37m"
+GREEN = "\033[1;32m"
+YELLOW = "\033[1;33m"
+RESET = "\033[0m"
+BOLD = "\033[1m"
+UNBOLD = "\033[0m"
+
+#Check for root user (on linux)
+def check_root():
+    if os.getuid() == 0:
+        return True
+
+# Setproxy script
+def setproxy():
+    proxyIP = input("Type your proxy IP (should be on control network): ")
+    proxyPORT= int(input("Type your proxy port (default 3128): ").strip() or 3128)
+    alias_line=str(f"alias setproxy='export {{http,https,ftp}}_proxy='http://{proxyIP}:{proxyPORT}''\n")
+    while True:
+        print(f"1: {RED}Kali{RESET}")
+        print(f"2: {CYAN}Ubuntu{RESET}")
+        print("3: Quit")
+        choise = int(input())
+        if choise == 1:
+            try:
+                with open(ZSH_USER_PATH, 'a') as file:
+                    file.writelines(alias_line)
+                    print(f"A {RED}setproxy{RESET} command was set for '{CYAN}kali{RESET}'")
+            except:
+                print(f"Could not find {ZSH_USER_PATH}")
+            try:
+                with open(ZSH_ROOT_PATH, 'a') as file:
+                    file.writelines(alias_line)
+                    print(f"A {RED}setproxy{RESET} command was set for '{RED}root{RESET}'")
+            except:
+                print(f"Could not find {ZSH_ROOT_PATH} file")
+            break
+
+        elif choise == 2:
+            try:
+                with open(BASH_USER_PATH, 'a') as file:
+                    file.writelines(alias_line)
+                    print(f"A {RED}setproxy{RESET} command was set for '{CYAN}simspace{RESET}'")
+            except:
+                print(f"Could not find {BASH_USER_PATH} file")
+            try:
+                with open(BASH_ROOT_PATH, 'a') as file:
+                    file.writelines(alias_line)
+                    print(f"A {RED}setproxy{RESET} command was set for '{RED}root{RESET}'")
+            except:
+                print(f"Could not find {BASH_ROOT_PATH} file")
+            break
+
+        elif choise == 3:
+            print("Quitting")
+            break
+        else:
+            print("Not a valid option")
+#Setup proxy server script 
+def proxy_server():
+    proxyIP = input("Insert your proxy IP (should be on control network): ")
+    proxyPORT = int(input("Type desired proxy port (default 3128): ").strip() or 3128)
+    ssh = paramiko.SSHClient()
+    ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+    ssh.connect(proxyIP, username=USERNAME, password=PASSWORD, timeout=10, look_for_keys=False, allow_agent=False)
+    
+    commands = [f"echo {PASSWORD} | sudo -S sed -i '1191 s/^/#/' {SQUID_PATH}", f"echo {PASSWORD} | sudo -S sed -i '1194 s/^/#/' {SQUID_PATH}", f"echo {PASSWORD} | sudo -S sed -i '1192 s/^$/http_access allow all/' {SQUID_PATH}",
+     f"echo {PASSWORD} | sudo -S sed -i '1612 c\\http_port {proxyIP}:{proxyPORT}' {SQUID_PATH}", f"echo {PASSWORD} | sudo -S sed -i 's/127.0.0.53/64.6.64.6/g' /etc/resolv.conf", 
+     f"echo {PASSWORD} | sudo -S /opt/puppetlabs/bin/puppet agent --disable", f"echo {PASSWORD} | sudo -S sed -i '975 c\\acl localnet src 10.10.0.0/16    # RFC1918 possible internal network' {SQUID_PATH}",
+     f"echo {PASSWORD} | sudo -S systemctl start squid"]
+
+    for cmd in commands:
+        ssh_stdin, ssh_stdout, ssh_stderr = ssh.exec_command(cmd)
+        #print(ssh_stdout.read().decode())
+    
+    ssh.close()
+
+#Setup kali 
+def kali_setup():
+    print("test")
+    proxyIP = input("Insert your proxy IP (should be on control network): ")
+    proxyPORT= int(input("Insert your proxy port (default 3128): ").strip() or 3128)
+    proxy = f"http://{proxyIP}:{proxyPORT}"
+    filename = KALI_UPDATE_URL.split("/")[-1]
+    os.system(f'wget -e http_proxy={proxy} {KALI_UPDATE_URL}')
+    os.system(f'dpkg -i {filename}')
+    os.system(f'rm {filename}')   
+
+#Disable IPv6
+def disable_v6():
+
+    #Adds to sysctl.conf
+    file_sysctl.conf = os.path.exists(SYSCTL_PATH)
+    if file_sysctl.conf == True:
+        with open(SYSCTL_PATH, "a") as file:
+           file.writelines("net.ipv6.conf.all.disable_ipv6=1\nnet.ipv6.conf.default.disable_ipv6=1\nnet.ipv6.conf.lo.disable_ipv6=1")
+           os.system("sysctl -p")
+    else:
+        print(f"Could not find {SYSCTL_PATH}")
+
+    #Will add to /etc/network/interfaces
+    file_interfaces = os.path.exists(INTERFACES_PATH)   
+    if file_interfaces == True:
+        with open(INTERFACES_PATH, "a") as file:
+            file.writelines("ipv6.disable=1")
+    else:
+        print(f"Could not find {INTERFACES_PATH}")
+    
+    #Will modify grub
+    file_grub = os.path.exists(GRUB_PATH)
+    if file_grub == True:
+        os.system(f"sed -i 's/\\(GRUB_CMDLINE_LINUX_DEFAULT=\\).*/\\1\"ipv6.disable=1\"/' {GRUB_PATH}")
+        os.system(f"sed -i 's/\\(GRUB_CMDLINE_LINUX=\\).*/\\1\"ipv6.disable=1\"/' {GRUB_PATH}")
+        os.system("update-grub")
+    else:
+        print(f"Could not find {GRUB_PATH}")
+    
+
+#Create a menu 
+def main_menu():
+    while True:
+        check_root()
+        if check_root() == True:
+            None
+        else:
+            print(f"{CRIMSON}This script must run as root{RESET}")
+            break
+        print(f"1: {CYAN}Make a command to set proxy in environment{RESET}")
+        print(f"2: {GREEN}Configure proxy server (need connection over control network and ssh){RESET}")
+        print(f"3: {YELLOW}Set Kali download configuration{RESET}")
+        print(f"4: {CYAN}Disable IPv6 on host VM{RESET}")
+        print(f"5: {RED}Quit{RESET}")
+
+        choise = int(input())
+        if choise == 1:
+            setproxy()
+        elif choise == 2:
+            proxy_server()
+        elif choise == 3:
+            kali_setup()
+        elif choise == 4:
+            disable_v6()
+        elif choise == 5:
+            print("Quitting")
+            break
+        else:
+            print("Not a valid option!")
+    
+main_menu()
