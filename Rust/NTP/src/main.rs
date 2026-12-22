@@ -5,7 +5,7 @@ use std::{thread, time::Duration};
 
 fn main() {
     //get proxy IP
-    /*print!("Proxy IP: ");
+    print!("Proxy IP: ");
     io::stdout().flush().unwrap();
     
     let mut ip = String::new();
@@ -31,7 +31,7 @@ fn main() {
         std::env::set_var("ftp_proxy", &proxy);
     }
 
-    println!("Proxy configured: {}", proxy); */
+    println!("Proxy configured: {}", proxy);
 
     //install chrony
     let chrony = Command::new("sudo")
