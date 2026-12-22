@@ -1,9 +1,12 @@
-//use std::io;
+use std::io::{self, Write};
 use std::process::Command;
+use std::fs::OpenOptions;
+use std::{thread, time::Duration};
 
 fn main() {
     //get proxy IP
-    /*println!("Proxy IP");
+    /*print!("Proxy IP: ");
+    io::stdout().flush().unwrap();
     
     let mut ip = String::new();
     io::stdin()
@@ -11,7 +14,8 @@ fn main() {
         .expect("Failed input");
     
     //get port
-    println!("Proxy port");
+    println!("Proxy port: ");
+    io::stdout().flush().unwrap();
 
     let mut port = String::new();
     io::stdin()
@@ -46,5 +50,53 @@ fn main() {
         .args(["-i", "/pool.*/s/^/#/", "/etc/chrony/chrony.conf"])
         .status()
         .expect("Failed to comment ntp pools");
+    
+    //add your ntp server
+    //get ntp IP
+    print!("NTP server IP: ");
+    io::stdout().flush().unwrap();
+    let mut ntp_ip = String::new();
+    io::stdin()
+        .read_line(&mut ntp_ip)
+        .expect("Failed input");
+    let argument = format!("20a server {} iburst prefer", ntp_ip.trim());
+
+    //make changes in file
+    Command::new("sed")
+        .args(["-i", &argument, "/etc/chrony/chrony.conf"])
+        .status()
+        .expect("Failed to add server");
+
+    //Add distance to the DC
+    let distance = "maxdistance 16.0";
+    
+    let mut file = OpenOptions::new()
+        .append(true)
+        .open("/etc/chrony/chrony.conf")
+        .expect("Could not write to file");
+
+    writeln!(file, "{}", distance).expect("Could not write to file");
+
+    //enable service
+    Command::new("systemctl")
+        .args(["enable", "chrony"])
+        .status()
+        .expect("Could not enable service");
+
+    //Set timezone
+    Command::new("timedatectl")
+        .args(["set-timezone", "Europe/Ljubljana"])
+        .status()
+        .expect("Could not set timezone");
+
+    //wait 2 minutes
+    println!("Waiting 2 minutes for setup");
+    thread::sleep(Duration::from_secs(120));
+
+    //restart chrony
+    Command::new("systemctl")
+        .args(["restart", "chrony"])
+        .status()
+        .expect("Could not restart chrony");
 
 }
