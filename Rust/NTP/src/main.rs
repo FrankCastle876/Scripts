@@ -2,8 +2,17 @@ use std::io::{self, Write};
 use std::process::Command;
 use std::fs::OpenOptions;
 use std::{thread, time::Duration};
-
+use nix::unistd::geteuid;
+use std::process;
 fn main() {
+    
+    //check for root
+    if geteuid().is_root() {
+    } else {
+        eprintln!("This program must run as root!");
+        process::exit(1);
+    }
+
     //get proxy IP
     print!("Proxy IP: ");
     io::stdout().flush().unwrap();
